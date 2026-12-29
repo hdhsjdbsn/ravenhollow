@@ -113,6 +113,19 @@ function vHarvest(m, src) {
   vWisps(m.x, m.z, burning ? 6 : 3, H.maxMana * k);
 }
 // votive candles: two or three on every level, each relights the lantern once
+function vMakeVotive(x, z) {
+  const o = { type: 'votive', name: 'Votive Candles', x, z, r: 0.7, used: false };
+  o.light = addLight({ x: o.x, y: 0.7, z: o.z, color: 0xffa050, intensity: 2.4, radius: 3.4, flicker: 0.3 });
+  const n = new Node();
+  n.draw = () => {
+    const sh = SETS.crypt_common; if (!sh) return;
+    const hov = Game.hoverInteract === o || (Game.interactTarget === o && IN.lastDevice === 'pad');
+    GFX.sprite(sh, 'candles_b', 0, 0, o.x, 0, o.z, o.used ? VOTIVE_OUT : hov ? HOVER_OPT : null);
+  };
+  o.mesh = n; WORLD.root.add(n);
+  WORLD.objects.push(o);
+  return o;
+}
 {
   const _so = spawnObjects;
   spawnObjects = function (L) {
@@ -129,16 +142,7 @@ function vHarvest(m, src) {
       if (placed.some(p => Math.hypot(p[0] - x, p[1] - z) < 16)) continue;
       if (WORLD.objects.some(o => Math.hypot(o.x - x, o.z - z) < 2)) continue;
       placed.push([x, z]);
-      const o = { type: 'votive', name: 'Votive Candles', x: x + 0.5, z: z + 0.5, r: 0.7, used: false };
-      o.light = addLight({ x: o.x, y: 0.7, z: o.z, color: 0xffa050, intensity: 2.4, radius: 3.4, flicker: 0.3 });
-      const n = new Node();
-      n.draw = () => {
-        const sh = SETS.crypt_common; if (!sh) return;
-        const hov = Game.hoverInteract === o || (Game.interactTarget === o && IN.lastDevice === 'pad');
-        GFX.sprite(sh, 'candles_b', 0, 0, o.x, 0, o.z, o.used ? VOTIVE_OUT : hov ? HOVER_OPT : null);
-      };
-      o.mesh = n; WORLD.root.add(n);
-      WORLD.objects.push(o);
+      vMakeVotive(x + 0.5, z + 0.5);
     }
   };
   const _uo = useObject;
@@ -183,6 +187,15 @@ function vMeleeShape(m) {
   if (T.model === 'wraith') return { circle: true, r: m.radius + 1.3, windup: 0.85 };
   return { r: m.radius + (big ? 1.3 : 1.05), half: big ? 1.15 : 0.75, windup: big ? 0.8 : 0.6 };
 }
+// the blow lands: does it find the Penitent? (in co-op every player settles this on their own machine)
+function vResolveBlow(m, T, H) {
+  T.done = true;
+  if (!H.alive) return;
+  const inside = vInCone(T.x, T.z, T.rot, T.r, T.half, H.x, H.z, H.radius * 0.6);
+  if (T.dodged) { vPerfect(); return; }
+  if (!inside || VIG.iframes > 0) { SFX.play('swing', { x: m.x, z: m.z, vol: 0.4 }); return; }
+  monsterHits(m, H);
+}
 {
   const _am = Monster.prototype.attackMelee;
   Monster.prototype.attackMelee = function (H) {
@@ -193,12 +206,7 @@ function vMeleeShape(m) {
     const T = { owner: this, x: this.x, z: this.z, rot: this.rot, r: K.r, half: K.circle ? Math.PI : K.half, t: 0, dur: windup, track: windup * 0.45 };
     VIG.tele.push(T);
     this.startAction('attack', dur, () => {
-      T.done = true;
-      if (!H.alive) return;
-      const inside = vInCone(T.x, T.z, T.rot, T.r, T.half, H.x, H.z, H.radius * 0.6);
-      if (T.dodged) { vPerfect(); return; }
-      if (!inside || VIG.iframes > 0) { SFX.play('swing', { x: m.x, z: m.z, vol: 0.4 }); return; }
-      monsterHits(m, H);
+      vResolveBlow(m, T, H);
     }, windup / dur, false);
     T.action = this.action;
     this.cd = dur + vRand(0.3, 0.9) * (this.T.heavy ? 1.5 : 1);
@@ -349,7 +357,7 @@ function vExecuteFx(t, kill) {
     for (let i = VIG.tele.length - 1; i >= 0; i--) {
       const T = VIG.tele[i]; T.t += sdt; const o = T.owner;
       if (!o.alive || (o.action !== T.action && !T.done) || (o.stun > 0 && !T.done)) { VIG.tele.splice(i, 1); continue; }
-      if (!T.done) { if (T.t < T.track) turnToward(o, faceAngle(H.x - o.x, H.z - o.z), sdt, 4.5); T.x = o.x; T.z = o.z; T.rot = o.rot; }
+      if (!T.done) { if (T.t < T.track && !o.net) { const q = o.tgt || H; turnToward(o, faceAngle(q.x - o.x, q.z - o.z), sdt, 4.5); } T.x = o.x; T.z = o.z; T.rot = o.rot; }
       if (T.done || T.t > T.dur + 0.3) { T.fade = (T.fade || 0) + dt; if (T.fade > 0.15) VIG.tele.splice(i, 1); }
     }
     for (const m of WORLD.monsters) if (m.vigStag > 0) { m.vigStag -= sdt; if (!m.alive) m.vigStag = 0; }

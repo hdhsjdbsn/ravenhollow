@@ -234,6 +234,7 @@ function drawAutomap() {
   if (L.stairsUp && L.explored[L.idx(L.stairsUp[0], L.stairsUp[1])]) dot(L.stairsUp[0] + 1, L.stairsUp[1] + 1, '#40ff60', 4);
   for (const n of WORLD.npcs) dot(n.x, n.z, '#f0d060', 3);
   if (WORLD.portalObj) dot(WORLD.portalObj.x, WORLD.portalObj.z, '#6080ff', 4);
+  if (typeof coopMapDots === 'function') coopMapDots(dot);
   dot(H.x, H.z, '#ffffff', 3.5);
   if (!full) x.restore();
 }
@@ -436,7 +437,7 @@ function openHeroScreen(focusInv) {
           if (UI.identifyMode >= 0) { if (!it.identified) { it.identified = true; const sc = H.inv[UI.identifyMode]; if (sc) { sc.qty--; if (sc.qty <= 0) H.inv[UI.identifyMode] = null; } UI.identifyMode = -1; SFX.play('shrine'); UI.msg(`Identified: ${itemName(it)}`, null, false, it); } build(); return; }
           H.useItem(i); build();
         },
-        x: () => { if (!it) return; H.inv[i] = null; spawnDrop(it, H.x, H.z, true); build(); },
+        x: () => { if (!it) return; H.inv[i] = null; const d = spawnDrop(it, H.x, H.z, true); if (typeof coopShareDrop === 'function') coopShareDrop(d); build(); },
         y: () => { if (it && it.kind === 'ring') { H.equipFromInv(i, 'ring2'); build(); } },
         tip: it ? () => itemTooltip(it, H) : null,
         compare: it && slotsFor(it).length ? () => { const e = equippedFor(it); return e ? itemTooltip(e, H) : null; } : null,
